@@ -4,6 +4,7 @@ on:
   push:
     branches: [main]
   pull_request:
+  workflow_dispatch:
 
 concurrency:
   group: ci-${{ github.ref }}
@@ -61,10 +62,12 @@ jobs:
       - if: env.PAGES_DEPLOY_HOOK != ''
         run: curl --fail --silent --show-error -X POST "$PAGES_DEPLOY_HOOK" > /dev/null
 
+  # Manual: run `npm run deploy:api` locally, or start
+  # this workflow by hand on main once CLOUDFLARE_API_TOKEN is set.
   deploy-api:
     name: Deploy API worker
     needs: [verify, e2e]
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     env:
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
