@@ -15,6 +15,7 @@ import {
   startHand,
   type Game,
 } from '../shared/engine';
+import { ledger } from '../shared/settle';
 import { mulberry32 } from './helpers';
 
 const GAMES = Number(process.env.FUZZ_GAMES ?? 1500);
@@ -33,6 +34,8 @@ function checkInvariants(g: Game, total: number, ctx: string) {
     throw new Error(`${ctx}: ${msg}\n${JSON.stringify(g)}`);
   };
   if (totalChips(g) !== total) fail(`chips ${totalChips(g)} != ${total}`);
+  const net = ledger(g).reduce((s, r) => s + r.net, 0);
+  if (net !== 0) fail(`ledger nets sum to ${net}`);
   for (const p of g.players) {
     if (!Number.isSafeInteger(p.stack) || p.stack < 0) fail(`bad stack ${p.id}`);
     if (p.bet > p.committed) fail(`bet > committed ${p.id}`);

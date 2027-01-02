@@ -16,8 +16,11 @@ export interface Transfer {
 }
 
 export function ledger(g: Game): LedgerRow[] {
+  // During showdown, pots already paid (uncalled chips) sit in the stack and still count as committed.
+  const paid = new Map<string, number>();
+  if (g.phase === 'showdown') for (const r of g.results) paid.set(r.id, (paid.get(r.id) ?? 0) + r.amount);
   const seated = g.players.map((p) => {
-    const stack = p.stack + p.committed;
+    const stack = p.stack + p.committed - (paid.get(p.id) ?? 0);
     return { id: p.id, name: p.name, buyIn: p.buyIn, stack, net: stack - p.buyIn, departed: false };
   });
   const gone = g.departed.map((d) => ({

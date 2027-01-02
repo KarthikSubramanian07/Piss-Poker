@@ -19,6 +19,17 @@ describe('ledger', () => {
     ]);
     expect(after.reduce((s, r) => s + r.net, 0)).toBe(0);
   });
+
+  it('does not count uncalled chips twice while the pot waits for a winner', () => {
+    let g = startHand(table([1000, 100]));
+    g = act(g, g.toActId!, { kind: 'raise', amount: 1000 });
+    g = act(g, g.toActId!, { kind: 'call' });
+    expect(g.phase).toBe('showdown');
+    expect(ledger(g).map((r) => [r.id, r.stack, r.net])).toEqual([
+      ['p0', 1000, 0],
+      ['p1', 100, 0],
+    ]);
+  });
 });
 
 describe('settleUp', () => {
