@@ -257,6 +257,58 @@ test('desktop keyboard shortcuts drive the action bar', async ({ browser }) => {
   await expect(ana.getByText('Hand 2', { exact: true })).toBeVisible();
 });
 
+test('keys pressed in a sheet or on a button never place a bet', async ({ browser }) => {
+  const desktop = { viewport: { width: 1440, height: 900 }, isMobile: false, hasTouch: false };
+  const ana = await seat(browser, 'Ana', undefined, desktop);
+  const ben = await seat(browser, 'Ben', codeOf(ana));
+  await ana.getByRole('button', { name: 'Deal the first hand' }).click();
+  await expect(yourTurn(ana)).toBeVisible();
+  await ana.keyboard.press('r');
+  await expect(ana.getByRole('button', { name: 'Raise to 20' })).toBeVisible();
+
+  await ana.getByRole('button', { name: 'Menu' }).click();
+  await ana.getByRole('button', { name: 'Players and stacks' }).click();
+  const newName = ana.getByLabel('Add someone without a phone');
+  await newName.click();
+  await ana.keyboard.type('Sara');
+  await expect(newName).toHaveValue('Sara');
+  await ana.keyboard.press('Enter');
+  await expect(ana.locator('.player-row').filter({ hasText: 'Sara' })).toBeVisible();
+  await ana.locator('#sheet-title').click();
+  await ana.keyboard.press('a');
+  await ana.keyboard.press('Enter');
+  await ana.keyboard.press('Escape');
+  await expect(ana.getByRole('dialog')).toHaveCount(0);
+
+  await ana.getByRole('button', { name: 'Back' }).focus();
+  await ana.keyboard.press('Enter');
+  await expect(yourTurn(ana)).toBeVisible();
+  await expect(ben.getByText('Ana to act · 5 to call')).toBeVisible();
+
+  await ana.keyboard.press('r');
+  await ana.getByRole('button', { name: 'Pot', exact: true }).click();
+  await ana.keyboard.press('Enter');
+  await expect(yourTurn(ben)).toBeVisible();
+  await expect(ben.locator('.last-action')).toHaveText('Ana raises to 30');
+});
+
+test('a key still held down from the last turn does not act again', async ({ browser }) => {
+  const ana = await seat(browser, 'Ana');
+  const ben = await seat(browser, 'Ben', codeOf(ana));
+  await ana.getByRole('button', { name: 'Deal the first hand' }).click();
+  await expect(yourTurn(ana)).toBeVisible();
+  await ana.keyboard.down('c');
+  await actWhoeverIsUp([ben], 'Check');
+  await actWhoeverIsUp([ben], 'Check');
+  await expect(yourTurn(ana)).toBeVisible();
+  await ana.keyboard.down('c'); // the keyboard auto-repeats while the key is held
+  await ana.waitForTimeout(500);
+  await expect(yourTurn(ana)).toBeVisible();
+  await ana.keyboard.up('c');
+  await ana.keyboard.press('c');
+  await expect(yourTurn(ben)).toBeVisible();
+});
+
 test('no horizontal overflow from small phones to desktops', async ({ browser }) => {
   const host = await seat(browser, 'Ana with a long name');
   const code = codeOf(host);
