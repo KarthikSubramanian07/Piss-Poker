@@ -135,12 +135,14 @@ Other scripts: `npm run typecheck`, `npm run build`, `npm run shots` (screenshot
 
 ## Deployment
 
-Pushes to `main` ship automatically once typecheck, unit, worker and end-to-end tests pass:
+Once typecheck, unit, worker and end-to-end tests pass:
 
-1. **Frontend and Pages Function:** the `deploy-web` job calls a Cloudflare Pages deploy hook (repository secret `PAGES_DEPLOY_HOOK`). Pages then builds (`npm run test:unit && npm run build`) and serves `piss-poker.pages.dev`.
-2. **API worker:** the `deploy-api` job runs `wrangler deploy`. It needs a `CLOUDFLARE_API_TOKEN` secret with *Workers Scripts: Edit* permission (`CLOUDFLARE_ACCOUNT_ID` is already set). The worker rarely changes, so without the token it is skipped and can be shipped with `npm run deploy:api`.
+1. **Frontend and Pages Function** ship on every push to `main`. The `deploy-web` job calls a Cloudflare Pages deploy hook (repository secret `PAGES_DEPLOY_HOOK`). Pages then builds (`npm run test:unit && npm run build`) and serves `piss-poker.pages.dev`.
+2. **API worker** ships only by hand: run `npm run deploy:api`, or start the CI workflow on `main` from the Actions tab. The `deploy-api` job needs a `CLOUDFLARE_API_TOKEN` secret with *Workers Scripts: Edit* permission (`CLOUDFLARE_ACCOUNT_ID` is already set) and is skipped without it.
 
-Manual deploy from a logged-in machine: `npm run deploy`.
+Deploy the worker after any change in `worker/` or `shared/`, or phones will run newer rules than the server.
+
+Deploy both from a logged-in machine: `npm run deploy`.
 
 ## Tech
 
