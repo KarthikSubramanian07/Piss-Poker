@@ -51,6 +51,7 @@ export function useRoom(code: string): RoomConnection {
       old.onclose = null;
       old.onmessage = null;
       old.close();
+      failPending('Connection lost');
     }
     const proto = location.protocol === 'https:' ? 'wss' : 'ws';
     const ws = new WebSocket(`${proto}://${location.host}/api/rooms/${code}/ws`);

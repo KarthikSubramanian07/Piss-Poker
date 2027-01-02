@@ -240,6 +240,37 @@ test('recovers after losing the connection', async ({ browser }) => {
   await expect(ana.getByText('Deal the flop')).toBeVisible();
 });
 
+test('a tap lost in a reconnect fails at once and leaves the new connection alone', async ({ browser }) => {
+  const ana = await seat(browser, 'Ana');
+  const ctx = await browser.newContext(test.info().project.use);
+  contexts.push(ctx);
+  const ben = await ctx.newPage();
+  let sockets = 0;
+  let dropping = false;
+  await ben.routeWebSocket(/\/api\/rooms\/.*\/ws/, (ws) => {
+    const first = ++sockets === 1;
+    const server = ws.connectToServer();
+    ws.onMessage((m) => {
+      if (!(first && dropping)) server.send(m);
+    });
+  });
+  await ben.goto(`/t/${codeOf(ana)}`);
+  await ben.getByLabel('Your name').fill('Ben');
+  dropping = true;
+  await ben.getByRole('button', { name: 'Join table' }).click();
+  await ben.evaluate(() => {
+    const real = Date.now;
+    Date.now = () => real() + 20_000; // the phone slept long enough to distrust the old socket
+    window.dispatchEvent(new Event('online'));
+    Date.now = real;
+  });
+  await expect(ben.getByText('Connection lost')).toBeVisible({ timeout: 3_000 });
+  await ben.getByRole('button', { name: 'Join table' }).click({ timeout: 3_000 });
+  await expect(ben.getByRole('button', { name: 'Menu' })).toBeVisible();
+  await ben.waitForTimeout(8_500);
+  expect(sockets).toBe(2);
+});
+
 test('desktop keyboard shortcuts drive the action bar', async ({ browser }) => {
   const ana = await seat(browser, 'Ana', undefined, { viewport: { width: 1440, height: 900 }, isMobile: false, hasTouch: false });
   const ben = await seat(browser, 'Ben', codeOf(ana));
