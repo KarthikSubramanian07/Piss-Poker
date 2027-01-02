@@ -6,6 +6,7 @@ import {
   createGame,
   findPlayer,
   legalActions,
+  MAX_PLAYERS,
   rebuy,
   removePlayer,
   RuleError,
@@ -493,7 +494,7 @@ export class Room extends DurableObject<Env> {
   private mutate(label: string, fn: (g: Game) => Game, kind: LogKind = 'hand') {
     const s = this.s as Stored;
     const before = s.game;
-    const after = fn(before);
+    const after = this.seatMissing(fn(before));
     this.undo.push({ label, game: before });
     if (this.undo.length > UNDO_DEPTH) this.undo.shift();
     s.game = after;
@@ -552,14 +553,14 @@ export class Room extends DurableObject<Env> {
     for (const p of [...g.players]) {
       if (!s.members.some((m) => m.id === p.id) && !p.leaving) g = removePlayer(g, p.id);
     }
-    for (const m of s.members) {
-      if (!findPlayer(g, m.id)) {
-        try {
-          g = addPlayer(g, m.id, m.name);
-        } catch {
-          // table full of players still finishing a hand; they are seated next undo-free change
-        }
-      }
+    return this.seatMissing(g);
+  }
+
+  /** A member can be left without a seat when undo brings back a hand that still fills the table. */
+  private seatMissing(game: Game): Game {
+    let g = game;
+    for (const m of (this.s as Stored).members) {
+      if (!findPlayer(g, m.id) && g.players.length < MAX_PLAYERS) g = addPlayer(g, m.id, m.name);
     }
     return g;
   }
@@ -585,7 +586,7 @@ export class Room extends DurableObject<Env> {
     }
     this.undo.push({ label: `${target.name} ${how}`, game: before });
     if (this.undo.length > UNDO_DEPTH) this.undo.shift();
-    s.game = after;
+    s.game = this.seatMissing(after);
     s.v += 1;
     this.log('table', how === 'left' ? `${target.name} left` : `${target.name} was removed`);
     this.logTransition(before, after, '', 'hand');
