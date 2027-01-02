@@ -93,11 +93,5 @@ export const onRequest = async (context: MiddlewareContext): Promise<Response> =
     out.headers.set('Link', existing ? `${existing}, ${described}` : described);
   }
 
-  // HTML 404s: when the client preferred markdown but we fell through, already handled above.
-  if (out.status === 404 && preferredType(accept, ['text/markdown']) === 'text/markdown') {
-    const fallback = (await loadMarkdown(env, url.origin, '/404.md')) ?? NOT_FOUND_MARKDOWN;
-    return markdownResponse(fallback, 404);
-  }
-
   return out;
 };
