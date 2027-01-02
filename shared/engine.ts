@@ -271,12 +271,6 @@ export function removePlayer(g0: Game, id: string): Game {
   return g;
 }
 
-export function renamePlayer(g0: Game, id: string, name: string): Game {
-  const g = clone(g0);
-  must(g, id).name = name;
-  return g;
-}
-
 export function setSeatOrder(g0: Game, ids: string[]): Game {
   if (handInProgress(g0)) fail('PHASE', 'Reorder seats between hands');
   const current = g0.players.map((p) => p.id).sort();
@@ -386,10 +380,9 @@ export function startHand(g0: Game): Game {
   g.bbId = bbP.id;
   g.lastBbId = bbP.id;
   g.lastBbSeat = bbP.seat;
-  const sbPaid = post(sbP, g.settings.sb);
+  post(sbP, g.settings.sb);
   const bbPaid = post(bbP, g.settings.bb);
   g.lastAction = { id: bbP.id, kind: 'bb', amount: bbPaid, allIn: bbP.allIn };
-  void sbPaid;
   g.currentBet = g.settings.bb;
   g.minRaise = g.settings.bb;
   g.toActId = null;
