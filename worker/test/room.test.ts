@@ -298,6 +298,55 @@ describe('seats and devices', () => {
   });
 });
 
+describe('full table', () => {
+  it('seats a newcomer once the hand that undo brought back is over', async () => {
+    const { code, clients } = await table(Array.from({ length: 10 }, (_, i) => `P${i}`));
+    const [host] = clients;
+    const foldOut = async () => {
+      while ((await host.settle()).room.game.phase === 'betting') {
+        const actor = clients.find((c) => c.state.you.id === host.state.room.game.toActId)!;
+        await actor.settle();
+        await actor.ok({ type: 'act', v: host.state.v, kind: 'fold' });
+      }
+    };
+    await host.ok({ type: 'start', v: host.state.v });
+    await foldOut();
+    await clients[5].ok({ type: 'leave' });
+    const late = await Client.connect(code, tokenFor(500));
+    await late.ok({ type: 'join', name: 'Late' });
+    for (let i = 0; i < 2; i++) {
+      await host.settle();
+      await host.ok({ type: 'undo', v: host.state.v });
+    }
+    const seated = (s: typeof late.state) => s.room.game.players.some((p) => p.id === s.you.id);
+    expect((await late.settle()).room.game.phase).toBe('betting');
+    expect(seated(late.state)).toBe(false);
+
+    await foldOut();
+    expect(seated(await late.settle())).toBe(true);
+    await host.ok({ type: 'next', v: host.state.v });
+    const s = await late.settle();
+    expect(s.room.game.players.find((p) => p.id === s.you.id)).toMatchObject({ inHand: true, buyIn: 1000 });
+    expect(s.room.game.players).toHaveLength(10);
+  });
+});
+
+describe('log', () => {
+  it('separates chips handed back from chips won', async () => {
+    const { clients, idOf } = await table(['Ana', 'Ben']);
+    const [ana, ben] = clients;
+    await ana.ok({ type: 'setStack', v: ana.state.v, playerId: idOf(ben), stack: 100 });
+    await ana.ok({ type: 'start', v: ana.state.v });
+    await ana.ok({ type: 'act', v: ana.state.v, kind: 'raise', amount: 1000 });
+    await ben.settle();
+    await ben.ok({ type: 'act', v: ben.state.v, kind: 'call' });
+    await ana.settle();
+    await ana.ok({ type: 'award', v: ana.state.v, winners: { 0: [idOf(ben)] } });
+    const s = await ana.settle();
+    expect(s.room.log.slice(-2).map((l) => l.text)).toEqual(['Ana gets back 900', 'Ben wins 200']);
+  });
+});
+
 describe('lifecycle', () => {
   it('persists state and expires idle rooms', async () => {
     const { code, clients } = await table(['Ana', 'Ben']);

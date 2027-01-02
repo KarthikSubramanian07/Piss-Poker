@@ -87,6 +87,14 @@ describe('Pages middleware negotiation', () => {
     expect(body).toMatch(/llms\.txt/);
   });
 
+  it('shows browsers the HTML 404 page', async () => {
+    const browser = 'text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,*/*;q=0.8';
+    const res = await onRequest(makeContext('/does-not-exist', browser, site));
+    expect(res.status).toBe(404);
+    expect(res.headers.get('Content-Type')).toMatch(/text\/html/);
+    expect(await res.text()).toMatch(/not found/);
+  });
+
   it('rewrites live table codes to the SPA shell', async () => {
     const res = await onRequest(makeContext('/t/ABCD', 'text/html', site));
     expect(res.status).toBe(200);

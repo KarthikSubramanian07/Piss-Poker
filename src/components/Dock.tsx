@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type MouseEvent } from 'react';
 import {
   bySeat,
   eligibleForHand,
@@ -17,6 +17,10 @@ import { Icon } from './Icon';
 import { Num } from './Num';
 
 const ACT_FOR_AFTER_MS = 15_000;
+
+/** Clicking blank space in a sheet moves focus to the body, so the event target alone is not enough. */
+const shortcutsOff = (e: KeyboardEvent) => e.metaKey || e.ctrlKey || e.altKey || !!document.querySelector('dialog[open], [aria-modal="true"]');
+const typing = (e: KeyboardEvent) => !!(e.target as HTMLElement).closest?.('input, textarea');
 
 export function Dock() {
   const shaking = useShake();
@@ -115,7 +119,7 @@ function ActionPanel({ legal, player, actingFor, onCancel }: ActionProps) {
   useEffect(() => {
     if (raising) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.metaKey || e.ctrlKey || e.altKey || (e.target as HTMLElement)?.closest('input, textarea, dialog[open]')) return;
+      if (busy || e.repeat || shortcutsOff(e) || typing(e)) return;
       const k = e.key.toLowerCase();
       if (k === 'f' && legal.canFold) void act('fold');
       else if (k === 'c') void act(legal.canCheck ? 'check' : 'call');
@@ -193,12 +197,18 @@ function RaisePanel({ legal, pot, currentBet, bb, label, busy, onBack, onConfirm
   const [amount, setAmount] = useState(min);
   const [text, setText] = useState(String(min));
   const inputRef = useRef<HTMLInputElement>(null);
+  const clicked = useRef<Element | null>(null);
 
   const clamp = (n: number) => Math.max(min, Math.min(max, Math.round(n)));
   const set = (n: number) => {
     const c = clamp(n);
     setAmount(c);
     setText(String(c));
+  };
+  /** Enter still confirms right after a mouse click or tap sizes the bet; a button reached by keyboard keeps its own Enter. */
+  const sizeBy = (n: number) => (e: MouseEvent) => {
+    if (e.detail > 0) clicked.current = e.currentTarget;
+    set(n);
   };
 
   const presets = useMemo(() => {
@@ -224,6 +234,11 @@ function RaisePanel({ legal, pot, currentBet, bb, label, busy, onBack, onConfirm
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      if (shortcutsOff(e)) return;
+      if (e.key === 'Enter') {
+        const button = (e.target as HTMLElement).closest?.('button');
+        if (e.repeat || (button && button !== clicked.current)) return;
+      }
       if (e.key === 'Escape') onBack();
       else if (e.key === 'Enter') confirm();
       else if (e.key === 'ArrowUp' && e.target !== inputRef.current) set(final + bb);
@@ -261,11 +276,11 @@ function RaisePanel({ legal, pot, currentBet, bb, label, busy, onBack, onConfirm
             onFocus={(e) => e.target.select()}
           />
         </label>
-        <div className="stepper">
-          <button className="icon-btn" onClick={() => set(final - bb)} disabled={final <= min} aria-label={`Minus ${bb}`}>
+        <div className="stepper" onBlur={() => (clicked.current = null)}>
+          <button className="icon-btn" onClick={sizeBy(final - bb)} disabled={final <= min} aria-label={`Minus ${bb}`}>
             <Icon name="minus" />
           </button>
-          <button className="icon-btn" onClick={() => set(final + bb)} disabled={final >= max} aria-label={`Plus ${bb}`}>
+          <button className="icon-btn" onClick={sizeBy(final + bb)} disabled={final >= max} aria-label={`Plus ${bb}`}>
             <Icon name="plus" />
           </button>
         </div>
@@ -283,14 +298,14 @@ function RaisePanel({ legal, pot, currentBet, bb, label, busy, onBack, onConfirm
         style={{ ['--fill' as string]: `${max === min ? 100 : ((final - min) / (max - min)) * 100}%` }}
       />
 
-      <div className="presets">
+      <div className="presets" onBlur={() => (clicked.current = null)}>
         {presets.map((p) => (
           <button
             key={p.label}
             className="preset"
             data-on={final === p.value || undefined}
             aria-pressed={final === p.value}
-            onClick={() => set(p.value)}
+            onClick={sizeBy(p.value)}
           >
             {p.label}
           </button>
@@ -407,7 +422,7 @@ function ResultsPanel() {
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if ((e.target as HTMLElement)?.closest('input, textarea, dialog[open]')) return;
+      if (shortcutsOff(e) || typing(e)) return;
       if (e.key.toLowerCase() === 'n' && ready && !busy) {
         e.preventDefault();
         void run({ type: 'next', v });

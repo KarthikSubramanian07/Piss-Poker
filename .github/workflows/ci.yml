@@ -31,7 +31,6 @@ jobs:
 
   e2e:
     name: End-to-end (Playwright)
-    needs: verify
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5

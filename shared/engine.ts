@@ -37,6 +37,8 @@ export interface Pot {
   amount: number;
   eligible: string[];
   paid: boolean;
+  /** Uncalled chips above every other bet, handed back rather than won. */
+  refund?: boolean;
 }
 
 export interface Payout {
@@ -269,12 +271,6 @@ export function removePlayer(g0: Game, id: string): Game {
   return g;
 }
 
-export function renamePlayer(g0: Game, id: string, name: string): Game {
-  const g = clone(g0);
-  must(g, id).name = name;
-  return g;
-}
-
 export function setSeatOrder(g0: Game, ids: string[]): Game {
   if (handInProgress(g0)) fail('PHASE', 'Reorder seats between hands');
   const current = g0.players.map((p) => p.id).sort();
@@ -384,10 +380,9 @@ export function startHand(g0: Game): Game {
   g.bbId = bbP.id;
   g.lastBbId = bbP.id;
   g.lastBbSeat = bbP.seat;
-  const sbPaid = post(sbP, g.settings.sb);
+  post(sbP, g.settings.sb);
   const bbPaid = post(bbP, g.settings.bb);
   g.lastAction = { id: bbP.id, kind: 'bb', amount: bbPaid, allIn: bbP.allIn };
-  void sbPaid;
   g.currentBet = g.settings.bb;
   g.minRaise = g.settings.bb;
   g.toActId = null;
@@ -501,7 +496,10 @@ export function buildPots(g: Game): Pot[] {
     carry = 0;
     const last = pots[pots.length - 1];
     if (last && last.eligible.join() === eligible.join()) last.amount += amount;
-    else pots.push({ amount, eligible, paid: false });
+    else {
+      const uncalled = pots.length > 0 && contributors.filter((p) => p.committed >= level).length === 1;
+      pots.push({ amount, eligible, paid: false, ...(uncalled && { refund: true }) });
+    }
   }
   if (carry > 0) {
     pots.push({ amount: carry, eligible: livePlayers(g).map((p) => p.id).sort(), paid: false });
@@ -543,6 +541,9 @@ function payout(g: Game, pot: Pot, winners: string[]) {
   }
   pot.paid = true;
 }
+
+/** Payouts that were won, without uncalled chips handed back. */
+export const winnings = (g: Game) => g.results.filter((r) => !g.pots.some((p) => p.id === r.potId && p.refund));
 
 function finish(g: Game) {
   for (const p of g.players) {

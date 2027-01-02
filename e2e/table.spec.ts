@@ -240,6 +240,56 @@ test('recovers after losing the connection', async ({ browser }) => {
   await expect(ana.getByText('Deal the flop')).toBeVisible();
 });
 
+test('a tap lost in a reconnect fails at once and leaves the new connection alone', async ({ browser }) => {
+  const ana = await seat(browser, 'Ana');
+  const ctx = await browser.newContext(test.info().project.use);
+  contexts.push(ctx);
+  const ben = await ctx.newPage();
+  let sockets = 0;
+  let dropping = false;
+  await ben.routeWebSocket(/\/api\/rooms\/.*\/ws/, (ws) => {
+    const first = ++sockets === 1;
+    const server = ws.connectToServer();
+    ws.onMessage((m) => {
+      if (!(first && dropping)) server.send(m);
+    });
+  });
+  await ben.goto(`/t/${codeOf(ana)}`);
+  await ben.getByLabel('Your name').fill('Ben');
+  dropping = true;
+  await ben.getByRole('button', { name: 'Join table' }).click();
+  await ben.evaluate(() => {
+    const real = Date.now;
+    Date.now = () => real() + 20_000; // the phone slept long enough to distrust the old socket
+    window.dispatchEvent(new Event('online'));
+    Date.now = real;
+  });
+  await expect(ben.getByText('Connection lost')).toBeVisible({ timeout: 3_000 });
+  await ben.getByRole('button', { name: 'Join table' }).click({ timeout: 3_000 });
+  await expect(ben.getByRole('button', { name: 'Menu' })).toBeVisible();
+  await ben.waitForTimeout(8_500);
+  expect(sockets).toBe(2);
+});
+
+test('players who are still connected do not turn away while someone thinks', async ({ browser }) => {
+  const ana = await seat(browser, 'Ana');
+  const ctx = await browser.newContext(test.info().project.use);
+  contexts.push(ctx);
+  const ben = await ctx.newPage();
+  await ben.clock.install();
+  await ben.goto(`/t/${codeOf(ana)}`);
+  await ben.getByLabel('Your name').fill('Ben');
+  await ben.getByRole('button', { name: 'Join table' }).click();
+  await ana.getByRole('button', { name: 'Deal the first hand' }).click();
+  await expect(ben.getByText('Ana to act · 5 to call')).toBeVisible();
+  for (let i = 0; i < 7; i++) {
+    await ben.clock.runFor(10_000);
+    await ben.waitForTimeout(200); // real time for the server to answer
+  }
+  await expect(ben.locator('.seats')).not.toContainText('away');
+  await expect(ben.getByRole('button', { name: 'Act for Ana' })).toHaveCount(0);
+});
+
 test('desktop keyboard shortcuts drive the action bar', async ({ browser }) => {
   const ana = await seat(browser, 'Ana', undefined, { viewport: { width: 1440, height: 900 }, isMobile: false, hasTouch: false });
   const ben = await seat(browser, 'Ben', codeOf(ana));
@@ -255,6 +305,58 @@ test('desktop keyboard shortcuts drive the action bar', async ({ browser }) => {
   await expect(ana.getByRole('button', { name: /Deal next hand/ })).toBeVisible();
   await ana.keyboard.press('n');
   await expect(ana.getByText('Hand 2', { exact: true })).toBeVisible();
+});
+
+test('keys pressed in a sheet or on a button never place a bet', async ({ browser }) => {
+  const desktop = { viewport: { width: 1440, height: 900 }, isMobile: false, hasTouch: false };
+  const ana = await seat(browser, 'Ana', undefined, desktop);
+  const ben = await seat(browser, 'Ben', codeOf(ana));
+  await ana.getByRole('button', { name: 'Deal the first hand' }).click();
+  await expect(yourTurn(ana)).toBeVisible();
+  await ana.keyboard.press('r');
+  await expect(ana.getByRole('button', { name: 'Raise to 20' })).toBeVisible();
+
+  await ana.getByRole('button', { name: 'Menu' }).click();
+  await ana.getByRole('button', { name: 'Players and stacks' }).click();
+  const newName = ana.getByLabel('Add someone without a phone');
+  await newName.click();
+  await ana.keyboard.type('Sara');
+  await expect(newName).toHaveValue('Sara');
+  await ana.keyboard.press('Enter');
+  await expect(ana.locator('.player-row').filter({ hasText: 'Sara' })).toBeVisible();
+  await ana.locator('#sheet-title').click();
+  await ana.keyboard.press('a');
+  await ana.keyboard.press('Enter');
+  await ana.keyboard.press('Escape');
+  await expect(ana.getByRole('dialog')).toHaveCount(0);
+
+  await ana.getByRole('button', { name: 'Back' }).focus();
+  await ana.keyboard.press('Enter');
+  await expect(yourTurn(ana)).toBeVisible();
+  await expect(ben.getByText('Ana to act · 5 to call')).toBeVisible();
+
+  await ana.keyboard.press('r');
+  await ana.getByRole('button', { name: 'Pot', exact: true }).click();
+  await ana.keyboard.press('Enter');
+  await expect(yourTurn(ben)).toBeVisible();
+  await expect(ben.locator('.last-action')).toHaveText('Ana raises to 30');
+});
+
+test('a key still held down from the last turn does not act again', async ({ browser }) => {
+  const ana = await seat(browser, 'Ana');
+  const ben = await seat(browser, 'Ben', codeOf(ana));
+  await ana.getByRole('button', { name: 'Deal the first hand' }).click();
+  await expect(yourTurn(ana)).toBeVisible();
+  await ana.keyboard.down('c');
+  await actWhoeverIsUp([ben], 'Check');
+  await actWhoeverIsUp([ben], 'Check');
+  await expect(yourTurn(ana)).toBeVisible();
+  await ana.keyboard.down('c'); // the keyboard auto-repeats while the key is held
+  await ana.waitForTimeout(500);
+  await expect(yourTurn(ana)).toBeVisible();
+  await ana.keyboard.up('c');
+  await ana.keyboard.press('c');
+  await expect(yourTurn(ben)).toBeVisible();
 });
 
 test('no horizontal overflow from small phones to desktops', async ({ browser }) => {
