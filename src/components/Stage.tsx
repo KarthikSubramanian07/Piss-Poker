@@ -1,11 +1,11 @@
 import type { ReactNode } from 'react';
-import { findPlayer, potTotal, type Game } from '../../shared/engine';
+import { findPlayer, potTotal, winnings, type Game } from '../../shared/engine';
 import { fmt, NEXT_CARDS } from '../lib/format';
 import { useTable } from '../lib/table';
 import { Num } from './Num';
 
 export function outcomeLine(game: Game, nameOf: (id: string) => string) {
-  const winners = [...new Set(game.results.map((r) => r.id))];
+  const winners = [...new Set(winnings(game).map((r) => r.id))];
   if (winners.length === 0) return 'Hand over';
   const names = winners.map(nameOf);
   if (winners.length > 1) {
@@ -14,7 +14,9 @@ export function outcomeLine(game: Game, nameOf: (id: string) => string) {
     return everyPotSplit ? `${names.join(' and ')} chop it` : `${names.join(' and ')} take pots`;
   }
   const folders = game.players.filter((p) => p.folded).length;
-  const walk = game.street === 0 && winners[0] === game.bbId && folders === game.players.length - 1 && game.lastAction?.kind === 'fold';
+  const blindsOnly = game.results.reduce((s, r) => s + r.amount, 0) <= game.settings.sb + game.settings.bb;
+  const walk =
+    game.street === 0 && winners[0] === game.bbId && blindsOnly && folders === game.players.length - 1 && game.lastAction?.kind === 'fold';
   return walk ? `A walk for ${names[0]}` : `${names[0]} takes it`;
 }
 

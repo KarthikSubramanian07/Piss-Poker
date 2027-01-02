@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef, useState } from 'react';
-import { bySeat, type Player } from '../../shared/engine';
+import { bySeat, winnings, type Player } from '../../shared/engine';
 import { fmt } from '../lib/format';
 import { useTable } from '../lib/table';
 import { Num } from './Num';
@@ -60,7 +60,7 @@ export function Seats() {
         const status = seatStatus(p, game.phase, away(p.id), !!member(p.id)?.manual);
         const acting = game.toActId === p.id;
         const blind = hand ? (game.sbId === p.id ? 'SB' : game.bbId === p.id ? 'BB' : null) : null;
-        const won = game.phase === 'done' ? game.results.filter((r) => r.id === p.id).reduce((s, r) => s + r.amount, 0) : 0;
+        const won = game.phase === 'done' ? winnings(game).filter((r) => r.id === p.id).reduce((s, r) => s + r.amount, 0) : 0;
         return (
           <li
             key={p.id}

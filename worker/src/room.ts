@@ -14,6 +14,7 @@ import {
   setStack,
   startHand,
   updateSettings,
+  winnings,
   type Game,
   type Settings,
 } from '../../shared/engine';
@@ -516,12 +517,12 @@ export class Room extends DurableObject<Env> {
       this.log('hand', after.runout ? 'All in. Run out the board' : 'Showdown');
     }
     if (after.results.length > 0 && after.phase === 'done' && before.phase !== 'done') {
+      const won = winnings(after);
+      const who = (id: string) => (findPlayer(after, id) ?? after.departed.find((d) => d.id === id))?.name ?? 'Someone';
+      for (const r of after.results) if (!won.includes(r)) this.log('table', `${who(r.id)} gets back ${fmt(r.amount)}`);
       const totals = new Map<string, number>();
-      for (const r of after.results) totals.set(r.id, (totals.get(r.id) ?? 0) + r.amount);
-      for (const [id, amount] of totals) {
-        const p = findPlayer(after, id) ?? after.departed.find((d) => d.id === id);
-        this.log('win', `${p?.name ?? 'Someone'} wins ${fmt(amount)}`);
-      }
+      for (const r of won) totals.set(r.id, (totals.get(r.id) ?? 0) + r.amount);
+      for (const [id, amount] of totals) this.log('win', `${who(id)} wins ${fmt(amount)}`);
     }
   }
 

@@ -298,6 +298,22 @@ describe('seats and devices', () => {
   });
 });
 
+describe('log', () => {
+  it('separates chips handed back from chips won', async () => {
+    const { clients, idOf } = await table(['Ana', 'Ben']);
+    const [ana, ben] = clients;
+    await ana.ok({ type: 'setStack', v: ana.state.v, playerId: idOf(ben), stack: 100 });
+    await ana.ok({ type: 'start', v: ana.state.v });
+    await ana.ok({ type: 'act', v: ana.state.v, kind: 'raise', amount: 1000 });
+    await ben.settle();
+    await ben.ok({ type: 'act', v: ben.state.v, kind: 'call' });
+    await ana.settle();
+    await ana.ok({ type: 'award', v: ana.state.v, winners: { 0: [idOf(ben)] } });
+    const s = await ana.settle();
+    expect(s.room.log.slice(-2).map((l) => l.text)).toEqual(['Ana gets back 900', 'Ben wins 200']);
+  });
+});
+
 describe('lifecycle', () => {
   it('persists state and expires idle rooms', async () => {
     const { code, clients } = await table(['Ana', 'Ben']);

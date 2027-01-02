@@ -37,6 +37,8 @@ export interface Pot {
   amount: number;
   eligible: string[];
   paid: boolean;
+  /** Uncalled chips above every other bet, handed back rather than won. */
+  refund?: boolean;
 }
 
 export interface Payout {
@@ -501,7 +503,10 @@ export function buildPots(g: Game): Pot[] {
     carry = 0;
     const last = pots[pots.length - 1];
     if (last && last.eligible.join() === eligible.join()) last.amount += amount;
-    else pots.push({ amount, eligible, paid: false });
+    else {
+      const uncalled = pots.length > 0 && contributors.filter((p) => p.committed >= level).length === 1;
+      pots.push({ amount, eligible, paid: false, ...(uncalled && { refund: true }) });
+    }
   }
   if (carry > 0) {
     pots.push({ amount: carry, eligible: livePlayers(g).map((p) => p.id).sort(), paid: false });
@@ -543,6 +548,9 @@ function payout(g: Game, pot: Pot, winners: string[]) {
   }
   pot.paid = true;
 }
+
+/** Payouts that were won, without uncalled chips handed back. */
+export const winnings = (g: Game) => g.results.filter((r) => !g.pots.some((p) => p.id === r.potId && p.refund));
 
 function finish(g: Game) {
   for (const p of g.players) {
