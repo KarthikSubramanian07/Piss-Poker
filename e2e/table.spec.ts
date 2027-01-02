@@ -271,6 +271,25 @@ test('a tap lost in a reconnect fails at once and leaves the new connection alon
   expect(sockets).toBe(2);
 });
 
+test('players who are still connected do not turn away while someone thinks', async ({ browser }) => {
+  const ana = await seat(browser, 'Ana');
+  const ctx = await browser.newContext(test.info().project.use);
+  contexts.push(ctx);
+  const ben = await ctx.newPage();
+  await ben.clock.install();
+  await ben.goto(`/t/${codeOf(ana)}`);
+  await ben.getByLabel('Your name').fill('Ben');
+  await ben.getByRole('button', { name: 'Join table' }).click();
+  await ana.getByRole('button', { name: 'Deal the first hand' }).click();
+  await expect(ben.getByText('Ana to act · 5 to call')).toBeVisible();
+  for (let i = 0; i < 7; i++) {
+    await ben.clock.runFor(10_000);
+    await ben.waitForTimeout(200); // real time for the server to answer
+  }
+  await expect(ben.locator('.seats')).not.toContainText('away');
+  await expect(ben.getByRole('button', { name: 'Act for Ana' })).toHaveCount(0);
+});
+
 test('desktop keyboard shortcuts drive the action bar', async ({ browser }) => {
   const ana = await seat(browser, 'Ana', undefined, { viewport: { width: 1440, height: 900 }, isMobile: false, hasTouch: false });
   const ben = await seat(browser, 'Ben', codeOf(ana));

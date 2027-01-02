@@ -11,6 +11,8 @@ export type Reply = { ok: true } | { ok: false; code: string; message: string };
 const PING_EVERY = 10_000;
 const SILENCE_LIMIT = 25_000;
 const REQUEST_TIMEOUT = 8_000;
+/** `lastSeen` only moves when the server broadcasts, so ask again before quiet players start to look away. */
+const STATE_MAX_AGE = 20_000;
 
 export interface RoomConnection {
   status: Status;
@@ -31,6 +33,7 @@ export function useRoom(code: string): RoomConnection {
   const seqRef = useRef(0);
   const pending = useRef(new Map<number, { resolve: (r: Reply) => void; timer: number }>());
   const lastRx = useRef(Date.now());
+  const lastState = useRef(Date.now());
   const attempt = useRef(0);
   const retryTimer = useRef<number | undefined>(undefined);
   const stopped = useRef(false);
@@ -74,6 +77,7 @@ export function useRoom(code: string): RoomConnection {
         return;
       }
       if (msg.type === 'state') {
+        lastState.current = Date.now();
         setState(msg);
         setStatus('open');
         setClockOffset(msg.serverNow - Date.now());
@@ -141,6 +145,9 @@ export function useRoom(code: string): RoomConnection {
       if (ws.readyState === WebSocket.OPEN) {
         ws.send(PING);
         if (Date.now() - lastRx.current > SILENCE_LIMIT) connect();
+        else if (document.visibilityState === 'visible' && Date.now() - lastState.current > STATE_MAX_AGE) {
+          ws.send(JSON.stringify({ type: 'hello', token: deviceToken() }));
+        }
       }
     }, PING_EVERY);
 
